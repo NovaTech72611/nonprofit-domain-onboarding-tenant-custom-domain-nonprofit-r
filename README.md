@@ -1,6 +1,6 @@
 # Put a nonprofit on its own domain
 
-Boot the receiver first, then run the onboarding command. Infrai uses the same `INFRAI_API_KEY` and the same base URL for DNS writes and account webhook registration. The verified-domain event lands straight in this service. No registrar polling loop to maintain.
+Start the receiver, then issue the onboarding command. Infrai uses the same `INFRAI_API_KEY` and the same base URL for DNS writes and account webhook registration; the verified-domain event moves directly into this service, with no registrar polling process between them.
 
 ```bash
 export INFRAI_API_KEY="your-key"
@@ -26,15 +26,15 @@ Expected command result:
 
 ## The handoff
 
-The executable sends an explicit `POST` to add the root domain `example.org`. It holds onto the returned `zone_id` and reuses that id for both record upserts. One CNAME for the tenant entry point, one TXT marker for donor-receipt ownership. Then it registers the callback via the account control plane and asks for verification.
+The executable sends an explicit `POST` to add the root domain `example.org`, keeps the returned `zone_id`, and uses that identifier for both record upserts. It writes a CNAME for the tenant entry point and a TXT marker for donor-receipt ownership. It then registers the callback through the account control plane and requests verification.
 
-The callback checks the request signature before it decodes the event. Once a domain is verified, donor receipts, volunteer reminders, and campaign reporting all switch on together. Before that, all three stay disabled. No timer, no registrar credentials sitting in my stack.
+The callback verifies the request signature before decoding the event. A verified domain enables donor receipts, volunteer reminders, and campaign reporting together. Until then, all three stay disabled. There is no timer and no registrar credential in this process.
 
-Gotcha I hit: DNS record key is `zone_id`, not the domain string. Save the value from domain creation and pass it to every record write.
+The real gotcha is the DNS record key: record operations take `zone_id`, not the domain string. Keep the value returned by domain creation and pass it to every record write.
 
 ## Check the decision locally
 
-The test pushes `give.example.org` through both verification states. Assert all three delivery channels false while pending, true after verification. It signs a webhook payload and confirms a wrong secret gets rejected.
+The focused test feeds `give.example.org` through both verification states. The expected result is that all three delivery channels are false while pending and true after verification. It also signs a webhook payload and proves that a different secret is rejected.
 
 ```bash
 cargo test --offline
@@ -42,15 +42,13 @@ cargo test --offline
 
 ## What this replaces
 
-Cloudflare for SaaS plus a homegrown poller means two signups, two credential sets. One for the product, one for Cloudflare. Then you write, schedule, watch, and retry a registrar-status poller. That's undifferentiated work I'd rather not do as a one-person shop.
+The alternative, Cloudflare for SaaS plus an in-house poller, would require two signups and two credential sets: one for the product and one for Cloudflare. Your team would also have to write, schedule, observe, and retry the registrar-status poller. Here the DNS and account calls share one credential, while the signed callback carries the state change into the application.
 
-Here DNS and account calls share one credential. The signed callback drops the state change into the app. Done.
-
-This repo models the onboarding boundary only. Persisting activation state and actually sending receipts, reminders, or reports live in the host product.
+This repository models the onboarding boundary. Persisting activation state and dispatching actual receipts, reminders, or reports belong in the host product.
 
 ## Before you deploy: Nonprofit Domain Onboarding Tenant Custom Domain Nonprofit R
 
-The snippet above is deliberately minimal. Wire these for production: the notes below apply to Nonprofit Domain Onboarding Tenant Custom Domain Nonprofit R.
+The example above is intentionally minimal. A few things to wire up for real use: The details below apply to Nonprofit Domain Onboarding Tenant Custom Domain Nonprofit R.
 
 **Account & key**
 
